@@ -17,6 +17,9 @@ extends Node3D
 @export var orbit_sensitivity := 0.005  # radians per pixel of mouse movement
 @export var pan_speed := 15.0           # metres per second at the default zoom
 @export var zoom_step := 1.1            # each wheel click multiplies/divides distance by this
+@export var focus_duration := 0.5       # seconds to glide to a drone
+
+var _focus_tween: Tween
 
 # Yaw = turning left/right around the vertical axis.
 # Pitch = tilting up/down. Negative means looking down at the ground.
@@ -59,11 +62,24 @@ func _process(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_D): input.x += 1
 
 	if input != Vector2.ZERO:
+		# If the player starts panning mid-glide, let them take over.
+		if _focus_tween:
+			_focus_tween.kill()
 		# Turn the input to match the way the camera is facing, so "W" always
 		# means "away from me" on screen.
 		var move := Vector3(input.x, 0, input.y).normalized().rotated(Vector3.UP, _yaw)
 		# Pan faster when zoomed out, so it feels the same at any zoom level.
 		position += move * pan_speed * (distance / 20.0) * delta
+
+
+## Smoothly glide the camera so it's looking at `point`.
+func focus_on(point: Vector3) -> void:
+	# A Tween animates a property from its current value to a new one over
+	# time. Kill any glide already in progress so two don't fight.
+	if _focus_tween:
+		_focus_tween.kill()
+	_focus_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_focus_tween.tween_property(self, "position", Vector3(point.x, 0, point.z), focus_duration)
 
 
 func _apply_transform() -> void:

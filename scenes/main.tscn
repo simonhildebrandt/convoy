@@ -23,7 +23,15 @@ roughness = 1.0
 material = SubResource("Mat_ground")
 size = Vector2(200, 200)
 
-[sub_resource type="WorldBoundaryShape3D" id="Shape_ground"]
+[sub_resource type="BoxShape3D" id="Shape_ground"]
+size = Vector3(200, 1, 200)
+
+[sub_resource type="NavigationMesh" id="NavMesh"]
+geometry_parsed_geometry_type = 1
+geometry_collision_mask = 1
+agent_height = 1.5
+agent_radius = 1.25
+agent_max_climb = 0.25
 
 [sub_resource type="StandardMaterial3D" id="Mat_rock"]
 albedo_color = Color(0.45, 0.42, 0.4, 1)
@@ -36,16 +44,6 @@ size = Vector3(3, 2, 3)
 [sub_resource type="BoxShape3D" id="Shape_rock"]
 size = Vector3(3, 2, 3)
 
-[sub_resource type="StandardMaterial3D" id="Mat_marker"]
-shading_mode = 0
-albedo_color = Color(1, 0.55, 0.1, 1)
-
-[sub_resource type="CylinderMesh" id="Mesh_marker"]
-material = SubResource("Mat_marker")
-top_radius = 0.6
-bottom_radius = 0.6
-height = 0.05
-
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
 
@@ -56,64 +54,75 @@ environment = SubResource("Env")
 rotation_degrees = Vector3(-50, 30, 0)
 shadow_enabled = true
 
-[node name="Ground" type="StaticBody3D" parent="."]
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavMesh")
+
+[node name="Ground" type="StaticBody3D" parent="NavigationRegion3D"]
 collision_layer = 1
 collision_mask = 0
 
-[node name="Mesh" type="MeshInstance3D" parent="Ground"]
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Ground"]
 mesh = SubResource("Mesh_ground")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 shape = SubResource("Shape_ground")
 
-[node name="Rocks" type="Node3D" parent="."]
+[node name="Rocks" type="Node3D" parent="NavigationRegion3D"]
 
-[node name="Rock1" type="StaticBody3D" parent="Rocks"]
+[node name="Rock1" type="StaticBody3D" parent="NavigationRegion3D/Rocks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1, -8)
 collision_mask = 0
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock1"]
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock1"]
 mesh = SubResource("Mesh_rock")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Rocks/Rock1"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock1"]
 shape = SubResource("Shape_rock")
 
-[node name="Rock2" type="StaticBody3D" parent="Rocks"]
+[node name="Rock2" type="StaticBody3D" parent="NavigationRegion3D/Rocks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 1, -4)
 collision_mask = 0
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock2"]
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock2"]
 mesh = SubResource("Mesh_rock")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Rocks/Rock2"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock2"]
 shape = SubResource("Shape_rock")
 
-[node name="Rock3" type="StaticBody3D" parent="Rocks"]
+[node name="Rock3" type="StaticBody3D" parent="NavigationRegion3D/Rocks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1, 14)
 collision_mask = 0
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock3"]
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock3"]
 mesh = SubResource("Mesh_rock")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Rocks/Rock3"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock3"]
 shape = SubResource("Shape_rock")
 
-[node name="Rock4" type="StaticBody3D" parent="Rocks"]
+[node name="Rock4" type="StaticBody3D" parent="NavigationRegion3D/Rocks"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1, 18)
 collision_mask = 0
 
-[node name="Mesh" type="MeshInstance3D" parent="Rocks/Rock4"]
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock4"]
 mesh = SubResource("Mesh_rock")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Rocks/Rock4"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock4"]
 shape = SubResource("Shape_rock")
 
-[node name="Drone" parent="." instance=ExtResource("3_drone")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+[node name="Drones" type="Node3D" parent="."]
 
-[node name="DestinationMarker" type="MeshInstance3D" parent="."]
-visible = false
-mesh = SubResource("Mesh_marker")
+[node name="Drone1" parent="Drones" instance=ExtResource("3_drone")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.05, 0)
+number = 1
+
+[node name="Drone2" parent="Drones" instance=ExtResource("3_drone")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+number = 2
+
+[node name="Drone3" parent="Drones" instance=ExtResource("3_drone")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.05, 0)
+number = 3
 
 [node name="CameraRig" type="Node3D" parent="."]
 script = ExtResource("2_cam")
