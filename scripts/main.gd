@@ -3,7 +3,8 @@ extends Node3D
 ##
 ##   1-9          select that drone
 ##   1-9 twice    (quickly) also centre the camera on it
-##   Left-click   send the selected drone to that point
+##   Left-click   send the selected drone to that point (replacing its orders)
+##   Shift+click  add a waypoint to the end of the selected drone's queue
 
 # Physics layer 1 is the ground/terrain. Drones live on layer 2, so our
 # click raycast only hits the ground and never a drone.
@@ -64,7 +65,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var point = _ground_point_under(event.position)
 		if point != null:
-			_selected.set_destination(point)
+			if event.shift_pressed:
+				_selected.add_waypoint(point)
+			else:
+				_selected.set_destination(point)
 
 
 ## Fires a ray from the camera through the mouse position and returns the

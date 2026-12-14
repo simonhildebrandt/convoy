@@ -36,15 +36,9 @@ material = SubResource("Mat_ring")
 inner_radius = 1.5
 outer_radius = 1.7
 
-[sub_resource type="StandardMaterial3D" id="Mat_marker"]
+[sub_resource type="StandardMaterial3D" id="Mat_route"]
 shading_mode = 0
 albedo_color = Color(1, 0.55, 0.1, 1)
-
-[sub_resource type="CylinderMesh" id="Mesh_marker"]
-material = SubResource("Mat_marker")
-top_radius = 0.6
-bottom_radius = 0.6
-height = 0.05
 
 [node name="Drone" type="CharacterBody3D"]
 collision_layer = 2
@@ -90,9 +84,12 @@ text = "1"
 font_size = 128
 outline_size = 24
 
-[node name="DestinationMarker" type="MeshInstance3D" parent="."]
+[node name="Route" type="Node3D" parent="."]
 top_level = true
-mesh = SubResource("Mesh_marker")
+
+[node name="RouteLine" type="MeshInstance3D" parent="Route"]
+material_override = SubResource("Mat_route")
+cast_shadow = 0
 
 [node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
 path_desired_distance = 0.5
