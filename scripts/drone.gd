@@ -1,8 +1,11 @@
+class_name Drone
 extends CharacterBody3D
 ## A single drone vehicle.
 ##
-## Orders are a queue of waypoints. The drone drives to the first one, drops
-## it, then carries on to the next, until the queue is empty.
+## A drone has one of two kinds of orders:
+##   - A queue of waypoints. It drives to the first one, drops it, then
+##     carries on to the next, until the queue is empty.
+##   - Following another drone (its "leader"), staying a set distance behind.
 ##
 ## Movement works in two layers:
 ##   1. The NavigationAgent3D child plans a route around obstacles (using the
@@ -24,14 +27,25 @@ const WaypointMarker := preload("res://scenes/waypoint_marker.tscn")
 
 @export var max_speed := 6.0        # metres per second
 @export var turn_speed := 2.5       # radians per second (~143 degrees/s)
+## Turn on the spot until we're facing within this angle of where we want to
+## go; only then start driving, speeding up as we line up fully. Driving while
+## badly misaligned makes the drone sweep wide arcs and circle nearby points.
+@export_range(5, 90) var drive_angle_degrees := 60.0
 @export var slow_down_distance := 3.0
 ## How close counts as "reached" for the final waypoint...
 @export var final_arrive_distance := 0.3
 ## ...and for waypoints along the way, which only need passing near.
 @export var pass_through_distance := 1.0
+## When following, how far behind the leader to stop (centre to centre).
+@export var follow_distance := 4.5
+## When following and stopped, how much further the leader must pull away
+## before we set off again.
+@export var follow_restart_margin := 1.0
 
 var _waypoints: Array[Vector3] = []
 var _markers: Array[Node3D] = []   # one marker per waypoint, same order
+var _leader: Drone = null          # the drone we're following, if any
+var _follow_parked := false        # following, but close enough to wait
 var _safe_velocity := Vector3.ZERO
 
 # Read gravity from Project Settings so it matches the rest of the physics.
@@ -67,14 +81,17 @@ func set_selected(selected: bool) -> void:
 	_selection_ring.visible = selected
 
 
+# --- Orders ------------------------------------------------------------------
+
 ## Replace all current orders with a single destination.
 func set_destination(point: Vector3) -> void:
 	clear_waypoints()
 	add_waypoint(point)
 
 
-## Add a waypoint to the end of the queue.
+## Add a waypoint to the end of the queue. Stops any following.
 func add_waypoint(point: Vector3) -> void:
+	_leader = null
 	_waypoints.append(point)
 	var marker := WaypointMarker.instantiate()
 	_route.add_child(marker)
@@ -88,6 +105,20 @@ func clear_waypoints() -> void:
 		marker.queue_free()  # delete the node (safely, at the end of the frame)
 	_markers.clear()
 	_waypoints.clear()
+
+
+## Start following `leader`. Returns false (and does nothing) if that would
+## create a loop - e.g. 1 follows 2 follows 1 - since nobody would lead.
+func follow(leader: Drone) -> bool:
+	var d := leader
+	while d != null:
+		if d == self:
+			return false
+		d = d._leader
+	clear_waypoints()
+	_leader = leader
+	_follow_parked = false
+	return true
 
 
 ## Point the navigation agent at the first waypoint in the queue.
@@ -111,6 +142,29 @@ func _advance_waypoint() -> void:
 		_update_agent_target()
 
 
+## Following: decide whether to move, and keep the agent aimed at the leader.
+## Returns true if we should be moving this frame.
+func _update_follow() -> bool:
+	var gap := _flat_distance_to(_leader.global_position)
+	# Stop once we're close enough, but don't set off again until the leader
+	# has pulled a bit further away. Without that gap between "stop" and
+	# "start" distances we'd jitter on and off right at the boundary.
+	if _follow_parked:
+		if gap > follow_distance + follow_restart_margin:
+			_follow_parked = false
+	elif gap <= follow_distance:
+		_follow_parked = true
+	if _follow_parked:
+		return false
+	# Re-plan the path only when the leader has moved a little, rather than
+	# every single frame.
+	if _agent.target_position.distance_to(_leader.global_position) > 0.5:
+		_agent.target_position = _leader.global_position
+	return true
+
+
+# --- Movement ----------------------------------------------------------------
+
 func _process(_delta: float) -> void:
 	_draw_route_line()
 
@@ -122,12 +176,15 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= _gravity * delta
 
-	if not _waypoints.is_empty() and _agent.is_navigation_finished():
-		_advance_waypoint()
-	# The agent's target only changes when we set it, so if a waypoint was
-	# just dropped the agent now knows about the next one.
+	var should_move := false
+	if _leader:
+		should_move = _update_follow()
+	else:
+		if not _waypoints.is_empty() and _agent.is_navigation_finished():
+			_advance_waypoint()
+		should_move = not _waypoints.is_empty()
 
-	if _waypoints.is_empty():
+	if not should_move:
 		# Still report a zero velocity, so other drones' avoidance knows
 		# we're parked here.
 		_agent.velocity = Vector3.ZERO
@@ -139,21 +196,27 @@ func _physics_process(delta: float) -> void:
 		var to_next := next - global_position
 		to_next.y = 0.0
 
-		# Only ease off as we approach the *final* waypoint, so we sweep
-		# through the intermediate ones without slowing down.
-		var speed := max_speed
-		if _waypoints.size() == 1:
-			speed *= clampf(_agent.distance_to_target() / slow_down_distance, 0.2, 1.0)
-
 		var desired := Vector3.ZERO
 		if to_next.length() > 0.01:
-			desired = to_next.normalized() * speed
+			desired = to_next.normalized() * _desired_speed()
 		_agent.velocity = desired  # avoidance will answer via _safe_velocity
 		_steer_toward(_safe_velocity, delta)
 
 	# move_and_slide() applies velocity and handles collisions (sliding along
 	# walls rather than stopping dead).
 	move_and_slide()
+
+
+## How fast we'd like to go right now, easing off as we near where we'll stop.
+func _desired_speed() -> float:
+	var stop_distance := INF
+	if _leader:
+		stop_distance = _flat_distance_to(_leader.global_position) - follow_distance
+	elif _waypoints.size() == 1:
+		# Only ease off for the *final* waypoint, so we sweep through the
+		# intermediate ones without slowing down.
+		stop_distance = _agent.distance_to_target()
+	return max_speed * clampf(stop_distance / slow_down_distance, 0.2, 1.0)
 
 
 ## Turn toward the direction of `wanted`, then drive forward - but only as fast
@@ -172,24 +235,38 @@ func _steer_toward(wanted: Vector3, delta: float) -> void:
 	var desired_yaw := atan2(-dir.x, -dir.z)
 	rotation.y = rotate_toward(rotation.y, desired_yaw, turn_speed * delta)
 
-	# dot() is 1 when facing `dir` exactly, 0 when it's off to the side and
-	# negative when it's behind. So a drone facing away turns on the spot
-	# instead of driving off in the wrong direction.
+	# dot() gives the cosine of the angle between where we're facing and
+	# where we want to go: 1 when lined up exactly, falling to 0 at 90 degrees.
+	# inverse_lerp() maps that onto 0..1 between "at drive_angle" and "dead
+	# on", so we sit still (turning on the spot) until within drive_angle,
+	# then speed up smoothly as we line up.
 	var forward := -global_basis.z
-	var speed := wanted_speed * clampf(forward.dot(dir), 0.0, 1.0)
+	var alignment := forward.dot(dir)
+	var drive_threshold := cos(deg_to_rad(drive_angle_degrees))
+	var speed := wanted_speed * clampf(inverse_lerp(drive_threshold, 1.0, alignment), 0.0, 1.0)
 	velocity.x = forward.x * speed
 	velocity.z = forward.z * speed
 
 
-## Redraw the line from the drone through each queued waypoint.
+func _flat_distance_to(point: Vector3) -> float:
+	return Vector2(point.x - global_position.x, point.z - global_position.z).length()
+
+
+## Redraw the route line: from the drone through each queued waypoint, or to
+## the leader when following.
 func _draw_route_line() -> void:
 	var mesh: ImmediateMesh = _route_line.mesh
 	mesh.clear_surfaces()
-	if _waypoints.is_empty():
+	var points: Array[Vector3] = []
+	if _leader:
+		points = [_leader.global_position]
+	else:
+		points = _waypoints
+	if points.is_empty():
 		return
 	var lift := Vector3.UP * 0.1  # just above the ground so it isn't hidden
 	mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
 	mesh.surface_add_vertex(global_position + lift)
-	for point in _waypoints:
+	for point in points:
 		mesh.surface_add_vertex(point + lift)
 	mesh.surface_end()

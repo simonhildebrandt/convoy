@@ -3,12 +3,14 @@ extends Node3D
 ##
 ##   1-9          select that drone
 ##   1-9 twice    (quickly) also centre the camera on it
-##   Left-click   send the selected drone to that point (replacing its orders)
-##   Shift+click  add a waypoint to the end of the selected drone's queue
+##   Left-click ground        send the selected drone there (replacing its orders)
+##   Shift+left-click ground  add a waypoint to the end of the selected drone's queue
+##   Left-click a drone       select it
+##   Right-click a drone      the selected drone follows it
 
-# Physics layer 1 is the ground/terrain. Drones live on layer 2, so our
-# click raycast only hits the ground and never a drone.
-const GROUND_LAYER_MASK := 1
+# Physics layers: 1 is the ground/terrain, 2 is drones. A layer mask is a
+# bit field - layer 1 is worth 1, layer 2 is worth 2 - so clicks check both.
+const CLICKABLE_LAYERS := 1 | 2
 
 # Two presses of the same key within this many milliseconds count as a double-tap.
 const DOUBLE_TAP_MS := 400
@@ -59,23 +61,42 @@ func _unhandled_input(event: InputEvent) -> void:
 			_last_key_number = number
 			_last_key_time = now
 
-	# Left-click on the ground.
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if _selected == null:
-			return
-		var point = _ground_point_under(event.position)
-		if point != null:
-			if event.shift_pressed:
-				_selected.add_waypoint(point)
-			else:
-				_selected.set_destination(point)
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_on_left_click(event)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_on_right_click(event)
 
 
-## Fires a ray from the camera through the mouse position and returns the
-## point where it hits the ground, or null if it hits nothing.
-func _ground_point_under(screen_pos: Vector2):
+## Left-click: on a drone = select it; on the ground = move there.
+func _on_left_click(event: InputEventMouseButton) -> void:
+	var hit := _raycast_under(event.position)
+	if hit.is_empty():
+		return
+	if hit.collider is Drone:
+		select_drone(hit.collider.number)
+	elif _selected == null:
+		return
+	elif event.shift_pressed:
+		_selected.add_waypoint(hit.position)
+	else:
+		_selected.set_destination(hit.position)
+
+
+## Right-click on another drone: the selected drone follows it.
+func _on_right_click(event: InputEventMouseButton) -> void:
+	if _selected == null:
+		return
+	var hit := _raycast_under(event.position)
+	if not hit.is_empty() and hit.collider is Drone and hit.collider != _selected:
+		_selected.follow(hit.collider)
+
+
+## Fires a ray from the camera through the mouse position. Returns a
+## Dictionary describing what it hit - including `collider` (the node) and
+## `position` (the exact point) - or an empty one if it hit nothing.
+func _raycast_under(screen_pos: Vector2) -> Dictionary:
 	var from := _camera.project_ray_origin(screen_pos)
 	var to := from + _camera.project_ray_normal(screen_pos) * 1000.0
-	var query := PhysicsRayQueryParameters3D.create(from, to, GROUND_LAYER_MASK)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	return hit.position if hit else null
+	var query := PhysicsRayQueryParameters3D.create(from, to, CLICKABLE_LAYERS)
+	return get_world_3d().direct_space_state.intersect_ray(query)

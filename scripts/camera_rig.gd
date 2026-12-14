@@ -7,7 +7,7 @@ extends Node3D
 ## point - like a camera on the end of a stick.
 ##
 ## Controls:
-##   Right-mouse drag  - orbit
+##   Middle-mouse drag - orbit
 ##   Mouse wheel       - zoom in/out
 ##   W A S D           - pan across the ground
 
@@ -34,8 +34,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Orbit while the right mouse button is held.
-	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+	# Orbit while the middle mouse button is held.
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 		_yaw -= event.relative.x * orbit_sensitivity
 		_pitch -= event.relative.y * orbit_sensitivity
 		# Stop the camera going under the ground or flipping over the top.
