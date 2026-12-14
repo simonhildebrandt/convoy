@@ -8,6 +8,8 @@ extends Node3D
 ##
 ## Controls:
 ##   Middle-mouse drag - orbit
+##   Hold Option/Alt + move the mouse - orbit (no button needed; handy on trackpads).
+##                     The cursor is hidden and locked while Option is held.
 ##   Mouse wheel       - zoom in/out
 ##   W A S D           - pan across the ground
 
@@ -20,6 +22,13 @@ extends Node3D
 @export var focus_duration := 0.5       # seconds to glide to a drone
 
 var _focus_tween: Tween
+
+# While Option is held the mouse is "captured": hidden and locked in place, so
+# it can't hit the edge of the screen. We remember where the cursor was (in
+# screen coordinates) so we can put it back afterwards.
+var _mouse_captured := false
+var _cursor_screen_pos := Vector2i.ZERO
+var _app_has_focus := true
 
 # Yaw = turning left/right around the vertical axis.
 # Pitch = tilting up/down. Negative means looking down at the ground.
@@ -34,8 +43,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Orbit while the middle mouse button is held.
-	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+	# Orbit while the middle mouse button is held, or while Option/Alt is held.
+	if event is InputEventMouseMotion and _is_orbit_motion(event):
 		_yaw -= event.relative.x * orbit_sensitivity
 		_pitch -= event.relative.y * orbit_sensitivity
 		# Stop the camera going under the ground or flipping over the top.
@@ -53,6 +62,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_mouse_capture()
+
 	# Pan with WASD. We read the keys every frame (rather than in
 	# _unhandled_input) so holding a key gives smooth continuous movement.
 	var input := Vector2.ZERO
@@ -70,6 +81,37 @@ func _process(delta: float) -> void:
 		var move := Vector3(input.x, 0, input.y).normalized().rotated(Vector3.UP, _yaw)
 		# Pan faster when zoomed out, so it feels the same at any zoom level.
 		position += move * pan_speed * (distance / 20.0) * delta
+
+
+## Capture the mouse while Option/Alt is held, release it when let go.
+## We check the key every frame rather than relying on a single "released"
+## event, which is easy to miss.
+func _update_mouse_capture() -> void:
+	var want_capture := Input.is_key_pressed(KEY_ALT) and _app_has_focus
+	if want_capture and not _mouse_captured:
+		_cursor_screen_pos = DisplayServer.mouse_get_position()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_mouse_captured = true
+	elif not want_capture and _mouse_captured:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		# warp_mouse() wants a position relative to the window's corner.
+		DisplayServer.warp_mouse(_cursor_screen_pos - get_window().position)
+		_mouse_captured = false
+
+
+## Godot sends every node "notifications" about engine events. We use the
+## app gaining/losing focus (e.g. Cmd+Tab away mid-orbit) so the cursor is
+## never left hidden while you're in another app.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_app_has_focus = false
+		_update_mouse_capture()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_app_has_focus = true
+
+
+func _is_orbit_motion(event: InputEventMouseMotion) -> bool:
+	return event.alt_pressed or event.button_mask & MOUSE_BUTTON_MASK_MIDDLE
 
 
 ## Smoothly glide the camera so it's looking at `point`.

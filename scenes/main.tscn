@@ -30,7 +30,7 @@ size = Vector3(200, 1, 200)
 geometry_parsed_geometry_type = 1
 geometry_collision_mask = 1
 agent_height = 1.5
-agent_radius = 1.25
+agent_radius = 1.5
 agent_max_climb = 0.25
 
 [sub_resource type="StandardMaterial3D" id="Mat_rock"]

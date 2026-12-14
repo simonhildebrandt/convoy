@@ -70,6 +70,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Left-click: on a drone = select it; on the ground = move there.
 func _on_left_click(event: InputEventMouseButton) -> void:
+	# Holding Option/Alt means "orbiting the camera", so don't give orders.
+	if event.alt_pressed:
+		return
 	var hit := _raycast_under(event.position)
 	if hit.is_empty():
 		return
