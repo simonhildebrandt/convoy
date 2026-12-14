@@ -1,10 +1,15 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://cq2m1xcletudp"]
 
-[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
-[ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_cam"]
+[ext_resource type="Script" uid="uid://gomkw2ayj7d2" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://4dtq0thc78yf" path="res://scripts/camera_rig.gd" id="2_cam"]
 [ext_resource type="PackedScene" path="res://scenes/drone.tscn" id="3_drone"]
+[ext_resource type="Script" uid="uid://fje08gf38dv3" path="res://scripts/terrain.gd" id="4_terrain"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
+sky_top_color = Color(0.36, 0.5, 0.66, 1)
+sky_horizon_color = Color(0.86, 0.79, 0.67, 1)
+ground_bottom_color = Color(0.3, 0.27, 0.24, 1)
+ground_horizon_color = Color(0.82, 0.75, 0.64, 1)
 
 [sub_resource type="Sky" id="Sky"]
 sky_material = SubResource("SkyMat")
@@ -14,28 +19,26 @@ background_mode = 2
 sky = SubResource("Sky")
 ambient_light_source = 3
 tonemap_mode = 2
-
-[sub_resource type="StandardMaterial3D" id="Mat_ground"]
-albedo_color = Color(0.46, 0.5, 0.36, 1)
-roughness = 1.0
-
-[sub_resource type="PlaneMesh" id="Mesh_ground"]
-material = SubResource("Mat_ground")
-size = Vector2(200, 200)
-
-[sub_resource type="BoxShape3D" id="Shape_ground"]
-size = Vector3(200, 1, 200)
+ssao_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.84, 0.77, 0.66, 1)
+fog_density = 0.0
+fog_aerial_perspective = 0.2
+fog_sky_affect = 0.6
 
 [sub_resource type="NavigationMesh" id="NavMesh"]
 geometry_parsed_geometry_type = 1
 geometry_collision_mask = 1
-agent_height = 1.5
 agent_radius = 1.5
-agent_max_climb = 0.25
+agent_max_slope = 30.0
+
+[sub_resource type="FastNoiseLite" id="TerrainNoise"]
+seed = 7
+frequency = 0.009
+fractal_octaves = 3
 
 [sub_resource type="StandardMaterial3D" id="Mat_rock"]
 albedo_color = Color(0.45, 0.42, 0.4, 1)
-roughness = 1.0
 
 [sub_resource type="BoxMesh" id="Mesh_rock"]
 material = SubResource("Mat_rock")
@@ -44,88 +47,85 @@ size = Vector3(3, 2, 3)
 [sub_resource type="BoxShape3D" id="Shape_rock"]
 size = Vector3(3, 2, 3)
 
-[node name="Main" type="Node3D"]
+[node name="Main" type="Node3D" unique_id=1743355924]
 script = ExtResource("1_main")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1268740143]
 environment = SubResource("Env")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-50, 30, 0)
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=984682687]
+transform = Transform3D(0.81915206, -0.28678823, 0.49673176, 0, 0.8660254, 0.5, -0.57357645, -0.40957603, 0.7094065, 0, 0, 0)
+light_color = Color(1, 0.89, 0.74, 1)
+light_energy = 1.3
 shadow_enabled = true
+directional_shadow_max_distance = 150.0
 
-[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="." unique_id=565057900]
 navigation_mesh = SubResource("NavMesh")
 
-[node name="Ground" type="StaticBody3D" parent="NavigationRegion3D"]
-collision_layer = 1
+[node name="Terrain" type="StaticBody3D" parent="NavigationRegion3D" unique_id=1108544180]
 collision_mask = 0
+script = ExtResource("4_terrain")
+noise = SubResource("TerrainNoise")
 
-[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Ground"]
-mesh = SubResource("Mesh_ground")
+[node name="Rocks" type="Node3D" parent="NavigationRegion3D" unique_id=1603878962]
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Ground"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
-shape = SubResource("Shape_ground")
-
-[node name="Rocks" type="Node3D" parent="NavigationRegion3D"]
-
-[node name="Rock1" type="StaticBody3D" parent="NavigationRegion3D/Rocks"]
+[node name="Rock1" type="StaticBody3D" parent="NavigationRegion3D/Rocks" unique_id=1297717831]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1, -8)
 collision_mask = 0
 
-[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock1"]
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock1" unique_id=277083933]
 mesh = SubResource("Mesh_rock")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock1"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock1" unique_id=1020569180]
 shape = SubResource("Shape_rock")
 
-[node name="Rock2" type="StaticBody3D" parent="NavigationRegion3D/Rocks"]
+[node name="Rock2" type="StaticBody3D" parent="NavigationRegion3D/Rocks" unique_id=705805808]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 1, -4)
 collision_mask = 0
 
-[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock2"]
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock2" unique_id=608594981]
 mesh = SubResource("Mesh_rock")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock2"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock2" unique_id=1119695845]
 shape = SubResource("Shape_rock")
 
-[node name="Rock3" type="StaticBody3D" parent="NavigationRegion3D/Rocks"]
+[node name="Rock3" type="StaticBody3D" parent="NavigationRegion3D/Rocks" unique_id=385499011]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1, 14)
 collision_mask = 0
 
-[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock3"]
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock3" unique_id=965761201]
 mesh = SubResource("Mesh_rock")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock3"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock3" unique_id=1720141934]
 shape = SubResource("Shape_rock")
 
-[node name="Rock4" type="StaticBody3D" parent="NavigationRegion3D/Rocks"]
+[node name="Rock4" type="StaticBody3D" parent="NavigationRegion3D/Rocks" unique_id=584682098]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1, 18)
 collision_mask = 0
 
-[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock4"]
+[node name="Mesh" type="MeshInstance3D" parent="NavigationRegion3D/Rocks/Rock4" unique_id=1665748066]
 mesh = SubResource("Mesh_rock")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock4"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Rocks/Rock4" unique_id=1456178484]
 shape = SubResource("Shape_rock")
 
-[node name="Drones" type="Node3D" parent="."]
+[node name="Drones" type="Node3D" parent="." unique_id=581408576]
 
-[node name="Drone1" parent="Drones" instance=ExtResource("3_drone")]
+[node name="Drone1" parent="Drones" unique_id=786125016 instance=ExtResource("3_drone")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.05, 0)
-number = 1
 
-[node name="Drone2" parent="Drones" instance=ExtResource("3_drone")]
+[node name="Drone2" parent="Drones" unique_id=1547537300 instance=ExtResource("3_drone")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
 number = 2
 
-[node name="Drone3" parent="Drones" instance=ExtResource("3_drone")]
+[node name="Drone3" parent="Drones" unique_id=862685665 instance=ExtResource("3_drone")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.05, 0)
 number = 3
 
-[node name="CameraRig" type="Node3D" parent="."]
+[node name="CameraRig" type="Node3D" parent="." unique_id=478295680 node_paths=PackedStringArray("terrain")]
 script = ExtResource("2_cam")
+terrain = NodePath("../NavigationRegion3D/Terrain")
 
-[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+[node name="Camera3D" type="Camera3D" parent="CameraRig" unique_id=1813442553]
 current = true

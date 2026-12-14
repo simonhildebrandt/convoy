@@ -11,7 +11,7 @@ extends Node3D
 ##   Hold Option/Alt + move the mouse - orbit (no button needed; handy on trackpads).
 ##                     The cursor is hidden and locked while Option is held.
 ##   Mouse wheel       - zoom in/out
-##   W A S D           - pan across the ground
+##   W A S D           - pan across the ground (and stop following a drone)
 
 @export var distance := 20.0
 @export var min_distance := 5.0
@@ -19,9 +19,17 @@ extends Node3D
 @export var orbit_sensitivity := 0.005  # radians per pixel of mouse movement
 @export var pan_speed := 15.0           # metres per second at the default zoom
 @export var zoom_step := 1.1            # each wheel click multiplies/divides distance by this
-@export var focus_duration := 0.5       # seconds to glide to a drone
+## How quickly the camera catches up with a drone it's following. Higher is
+## snappier; lower is a lazier, floatier glide.
+@export var follow_sharpness := 6.0
+## The ground, so the rig can ride up and down hills as it pans. Assigned in
+## the Inspector by picking the Terrain node.
+@export var terrain: Terrain
+## Keep the camera at least this far above the ground beneath it.
+@export var min_camera_clearance := 1.5
 
-var _focus_tween: Tween
+# The node the camera is following, if any (null = free camera).
+var _tracked: Node3D = null
 
 # While Option is held the mouse is "captured": hidden and locked in place, so
 # it can't hit the edge of the screen. We remember where the cursor was (in
@@ -73,14 +81,35 @@ func _process(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_D): input.x += 1
 
 	if input != Vector2.ZERO:
-		# If the player starts panning mid-glide, let them take over.
-		if _focus_tween:
-			_focus_tween.kill()
+		# Panning takes the camera back from whatever it was following.
+		stop_tracking()
 		# Turn the input to match the way the camera is facing, so "W" always
 		# means "away from me" on screen.
 		var move := Vector3(input.x, 0, input.y).normalized().rotated(Vector3.UP, _yaw)
 		# Pan faster when zoomed out, so it feels the same at any zoom level.
 		position += move * pan_speed * (distance / 20.0) * delta
+
+	_follow_tracked(delta)
+	_follow_ground(delta)
+
+
+## Ride up and down with the terrain, and keep the camera out of hillsides.
+func _follow_ground(delta: float) -> void:
+	if terrain == null:
+		return
+	# Move the rig's height smoothly towards the ground height beneath it.
+	# 1 - exp(-k * delta) is a frame-rate-independent "move a fraction of the
+	# way there each frame".
+	var ground := terrain.height_at(position.x, position.z)
+	position.y = lerpf(position.y, ground, 1.0 - exp(-8.0 * delta))
+
+	# Put the camera back on the end of its stick, then check it isn't buried
+	# in a hill. If it would be, lift it straight up to clear the ground.
+	_camera.position = Vector3(0, 0, distance)
+	var cam := _camera.global_position
+	var min_y := terrain.height_at(cam.x, cam.z) + min_camera_clearance
+	if cam.y < min_y:
+		_camera.global_position.y = min_y
 
 
 ## Capture the mouse while Option/Alt is held, release it when let go.
@@ -114,14 +143,32 @@ func _is_orbit_motion(event: InputEventMouseMotion) -> bool:
 	return event.alt_pressed or event.button_mask & MOUSE_BUTTON_MASK_MIDDLE
 
 
-## Smoothly glide the camera so it's looking at `point`.
-func focus_on(point: Vector3) -> void:
-	# A Tween animates a property from its current value to a new one over
-	# time. Kill any glide already in progress so two don't fight.
-	if _focus_tween:
-		_focus_tween.kill()
-	_focus_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_focus_tween.tween_property(self, "position", Vector3(point.x, 0, point.z), focus_duration)
+## Glide to `target` and keep following it until stop_tracking() is called
+## (which happens automatically when the player pans).
+func track(target: Node3D) -> void:
+	_tracked = target
+
+
+func stop_tracking() -> void:
+	_tracked = null
+
+
+func is_tracking(target: Node3D) -> bool:
+	return _tracked == target
+
+
+## Move towards the tracked node. The same "fraction of the way each frame"
+## smoothing does double duty: from far away it's a quick glide that eases in,
+## and once we've caught up it's a smooth follow that trails slightly behind.
+func _follow_tracked(delta: float) -> void:
+	# is_instance_valid() guards against the node having been deleted.
+	if _tracked == null or not is_instance_valid(_tracked):
+		_tracked = null
+		return
+	var blend := 1.0 - exp(-follow_sharpness * delta)
+	position.x = lerpf(position.x, _tracked.global_position.x, blend)
+	position.z = lerpf(position.z, _tracked.global_position.z, blend)
+	# Height is handled by _follow_ground(), like when panning.
 
 
 func _apply_transform() -> void:

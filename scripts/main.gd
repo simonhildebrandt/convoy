@@ -2,7 +2,8 @@ extends Node3D
 ## Top-level game script: drone selection and click-to-move.
 ##
 ##   1-9          select that drone
-##   1-9 twice    (quickly) also centre the camera on it
+##   1-9 twice    (quickly) also make the camera follow it (WASD to stop)
+##   Esc          quit the game (handy while prototyping)
 ##   Left-click ground        send the selected drone there (replacing its orders)
 ##   Shift+left-click ground  add a waypoint to the end of the selected drone's queue
 ##   Left-click a drone       select it
@@ -52,11 +53,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Number keys. `echo` is true for the repeats you get when holding a key
 	# down - we only want the initial press.
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			get_tree().quit()
+			return
 		var number: int = event.physical_keycode - KEY_0
 		if _drones.has(number):
 			var now := Time.get_ticks_msec()
 			if number == _last_key_number and now - _last_key_time < DOUBLE_TAP_MS:
-				_camera_rig.focus_on(_drones[number].global_position)
+				_camera_rig.track(_drones[number])
 			select_drone(number)
 			_last_key_number = number
 			_last_key_time = now

@@ -24,7 +24,9 @@ extends Node3D
 var _pivots: Array[Node3D] = []
 var _previous_yaw := 0.0
 
-@onready var _drone: CharacterBody3D = get_parent()
+# `owner` is the root node of the scene this node was saved in - here, the
+# Drone. It doesn't care how deeply we're nested inside it.
+@onready var _drone: CharacterBody3D = owner
 
 
 func _ready() -> void:
